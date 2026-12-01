@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_context, require_roles
@@ -15,6 +15,7 @@ from app.schemas.task import (
     TaskResponse,
     TaskUpdateRequest,
 )
+from app.services.ingestion_service import ingest_comment_bg, ingest_task_bg
 from app.services.task_service import (
     create_comment,
     create_task,
@@ -30,12 +31,14 @@ router = APIRouter(prefix="/tasks", tags=["tasks"])
 @router.post("", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
 def create_task_endpoint(
     payload: TaskCreateRequest,
+    background_tasks: BackgroundTasks,
     ctx: RequestContext = Depends(
         require_roles(MembershipRole.AGENCY_ADMIN, MembershipRole.AGENCY_MEMBER)
     ),
     db: Session = Depends(get_db),
 ) -> TaskResponse:
     task = create_task(db=db, ctx=ctx, payload=payload)
+    background_tasks.add_task(ingest_task_bg, task.id, ctx.user_id)
     return TaskResponse.model_validate(task, from_attributes=True)
 
 
@@ -73,12 +76,14 @@ def get_task_endpoint(
 def update_task_endpoint(
     task_id: uuid.UUID,
     payload: TaskUpdateRequest,
+    background_tasks: BackgroundTasks,
     ctx: RequestContext = Depends(
         require_roles(MembershipRole.AGENCY_ADMIN, MembershipRole.AGENCY_MEMBER)
     ),
     db: Session = Depends(get_db),
 ) -> TaskResponse:
     task = update_task(db=db, ctx=ctx, task_id=task_id, payload=payload)
+    background_tasks.add_task(ingest_task_bg, task.id, ctx.user_id)
     return TaskResponse.model_validate(task, from_attributes=True)
 
 
@@ -90,10 +95,12 @@ def update_task_endpoint(
 def create_comment_endpoint(
     task_id: uuid.UUID,
     payload: CommentCreateRequest,
+    background_tasks: BackgroundTasks,
     ctx: RequestContext = Depends(get_current_context),
     db: Session = Depends(get_db),
 ) -> CommentResponse:
     comment = create_comment(db=db, ctx=ctx, task_id=task_id, payload=payload)
+    background_tasks.add_task(ingest_comment_bg, comment.id, ctx.user_id)
     return CommentResponse.model_validate(comment, from_attributes=True)
 
 

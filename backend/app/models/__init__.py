@@ -1,3 +1,10 @@
+from app.models.ai import (
+    AIChatMessage,
+    AIChatSession,
+    AIUsageLog,
+    ChunkSourceType,
+    DocumentChunk,
+)
 from app.models.base import Base
 from app.models.identity import (
     Agency,
@@ -22,9 +29,15 @@ from app.models.work import (
 )
 
 __all__ = [
+    "AIChatMessage",
+    "AIChatSession",
+    "AIUsageLog",
     "Agency",
     "Base",
+    "ChunkSourceType",
     "Client",
+    "Comment",
+    "DocumentChunk",
     "Comment",
     "File",
     "FileApprovalStatus",

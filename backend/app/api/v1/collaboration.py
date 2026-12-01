@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, File as FastAPIFile, Form, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File as FastAPIFile, Form, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_context, require_roles
@@ -23,6 +23,7 @@ from app.services.collaboration_service import (
     update_file_approval,
     upload_task_file,
 )
+from app.services.ingestion_service import ingest_file_bg
 
 router = APIRouter(tags=["collaboration"])
 
@@ -63,6 +64,7 @@ def list_time_entries_endpoint(
 )
 def upload_file_endpoint(
     task_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
     file: UploadFile = FastAPIFile(...),
     visibility: VisibilityLevel = Form(VisibilityLevel.INTERNAL),
     ctx: RequestContext = Depends(
@@ -73,6 +75,7 @@ def upload_file_endpoint(
     record = upload_task_file(
         db=db, ctx=ctx, task_id=task_id, upload=file, visibility=visibility
     )
+    background_tasks.add_task(ingest_file_bg, record.id, ctx.user_id)
     return FileResponse.model_validate(record, from_attributes=True)
 
 

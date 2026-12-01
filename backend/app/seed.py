@@ -266,8 +266,11 @@ def run_seed() -> None:
         )
 
         db.commit()
+        from app.services.ingestion_service import index_all_existing
+
+        chunk_count = index_all_existing(db)
         user_count = db.scalar(select(func.count(User.id)))
-        print(f"Seed complete! Total users in DB: {user_count}")
+        print(f"Seed complete! Total users in DB: {user_count}, indexed chunks: {chunk_count}")
     finally:
         db.close()
 

@@ -13,6 +13,10 @@ from app.main import app
 @pytest.fixture(autouse=True)
 def clean_db() -> Generator[None, None, None]:
     tables = [
+        "ai_usage_logs",
+        "ai_chat_messages",
+        "ai_chat_sessions",
+        "document_chunks",
         "files",
         "time_entries",
         "comments",
