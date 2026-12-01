@@ -47,7 +47,7 @@ def run_seed() -> None:
             db, Agency, slug="beta", defaults={"name": "Beta Labs"}
         )
 
-        # 2. Users
+        # 2. Users (sync demo password so re-seeding always restores known credentials)
         pw = hash_password("password123")
         alpha_admin, _ = _get_or_create(
             db,
@@ -80,6 +80,14 @@ def run_seed() -> None:
             email="admin@beta.com",
             defaults={"password_hash": pw, "full_name": "Vikram Beta"},
         )
+        for demo_user in (
+            alpha_admin,
+            alpha_member,
+            acme_client_user,
+            multi_user,
+            beta_admin,
+        ):
+            demo_user.password_hash = pw
 
         # 3. Clients
         acme, _ = _get_or_create(
