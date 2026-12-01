@@ -4,10 +4,12 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import get_db
 
 app = FastAPI(title=settings.APP_NAME)
+app.include_router(api_router)
 
 
 @app.get("/health", tags=["health"])
