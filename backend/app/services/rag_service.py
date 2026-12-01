@@ -21,7 +21,7 @@ from app.repositories.visibility import (
 from app.schemas.ai import AskRequest, AskResponse, CitationItem
 from app.schemas.auth import RequestContext
 
-MAX_COSINE_DISTANCE = 0.92
+MAX_COSINE_DISTANCE = 0.80
 ABSTAIN_MESSAGE = "I don't have enough information in the projects you have access to."
 
 RAG_SYSTEM_PROMPT = (

@@ -80,6 +80,35 @@ export interface DashboardProjectItem {
   total_hours_logged: number;
 }
 
+export interface CitationItem {
+  source_type: "task" | "comment" | "file";
+  source_id: string;
+  snippet: string;
+}
+
+export interface AskResponse {
+  session_id: string;
+  answer: string;
+  citations: CitationItem[];
+  abstained: boolean;
+}
+
+export interface AgentRunItem {
+  id: string;
+  prompt: string;
+  status: string;
+  plan_json: { tool_name: string; arguments: Record<string, unknown> }[];
+  trace_json: {
+    steps?: {
+      step_index: number;
+      tool_name: string;
+      status: string;
+      result?: Record<string, unknown>;
+      error?: string;
+    }[];
+  };
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -243,6 +272,53 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify({ approval_status: approvalStatus }),
       },
+      token
+    );
+  },
+
+  askAI(token: string, question: string, sessionId?: string | null) {
+    return request<AskResponse>(
+      "/ai/ask",
+      {
+        method: "POST",
+        body: JSON.stringify({ question, session_id: sessionId || null }),
+      },
+      token
+    );
+  },
+
+  planAgent(
+    token: string,
+    prompt: string,
+    projectId?: string,
+    taskId?: string
+  ) {
+    return request<AgentRunItem>(
+      "/ai/agent/plan",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          prompt,
+          project_id: projectId || null,
+          task_id: taskId || null,
+        }),
+      },
+      token
+    );
+  },
+
+  approveAgentRun(token: string, runId: string) {
+    return request<AgentRunItem>(
+      `/ai/agent/${runId}/approve`,
+      { method: "POST" },
+      token
+    );
+  },
+
+  rejectAgentRun(token: string, runId: string) {
+    return request<AgentRunItem>(
+      `/ai/agent/${runId}/reject`,
+      { method: "POST" },
       token
     );
   },

@@ -12,6 +12,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -154,4 +155,60 @@ class AIUsageLog(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class AgentRunStatus(str, enum.Enum):
+    PLANNING = "planning"
+    PENDING_APPROVAL = "pending_approval"
+    EXECUTING = "executing"
+    COMPLETED = "completed"
+    PARTIAL_FAILURE = "partial_failure"
+    FAILED = "failed"
+    REJECTED = "rejected"
+
+
+class AgentRun(Base):
+    # Persistent execution plan and trace for a Project Agent run, scoped by (agency_id, user_id).
+    __tablename__ = "agent_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    agency_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("agencies.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[AgentRunStatus] = mapped_column(
+        SQLEnum(
+            AgentRunStatus,
+            name="agent_run_status",
+            values_callable=lambda obj: [e.value for e in obj],
+        ),
+        default=AgentRunStatus.PLANNING,
+        nullable=False,
+    )
+    plan_json: Mapped[list[dict]] = mapped_column(JSONB, default=list, nullable=False)
+    trace_json: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    __table_args__ = (
+        UniqueConstraint("agency_id", "idempotency_key"),
+        Index("ix_agent_runs_agency_user", "agency_id", "user_id"),
     )

@@ -48,9 +48,9 @@ All seeded accounts use password: `password123`
 | `multi@agencydesk.dev` | Alpha & Beta | `client_user` / `agency_member` | Demonstrates `FS-EC-3` |
 | `admin@beta.com` | Beta Labs (`beta`) | `agency_admin` | Isolated second tenant |
 
-## Verification Tests (`FS-EC-1` to `FS-EC-5`)
+## Verification Tests (`FS-EC-1` to `FS-EC-5` & `AI-EC-1` to `AI-EC-8`)
 
-Run against the live PostgreSQL instance (truncates tables cleanly before each test):
+Run offline against the live PostgreSQL instance using `StubLLMProvider` (truncates tables cleanly before each test):
 
 ```bash
 cd backend
@@ -58,4 +58,15 @@ source .venv/bin/activate
 pytest -v
 ```
 
-> Re-run `python -m app.seed` after `pytest` if you want to restore demo data for the UI.
+> Re-run `python -m app.seed` after `pytest` to restore demo data and indexed chunks for the UI and evals.
+
+## AI Evals (`AI-3`)
+
+Run the 22-question offline eval suite against the seeded database (writes `backend/evals/results.json` and `backend/evals/RESULTS.md`):
+
+```bash
+cd backend
+source .venv/bin/activate
+python -m app.seed
+python -m app.evals.run_evals
+```

@@ -56,11 +56,21 @@ class LLMProvider(ABC):
         raise NotImplementedError
 
 
-# Build a deterministic L2-normalized unit vector from word tokens so offline
+_STOPWORDS = frozenset(
+    {
+        "a", "an", "and", "are", "about", "did", "do", "does", "for", "from",
+        "how", "in", "is", "it", "me", "of", "on", "or", "say", "tell", "that",
+        "the", "this", "to", "what", "when", "where", "which", "who", "with",
+    }
+)
+
+
+# Build a deterministic L2-normalized unit vector from content tokens so offline
 # cosine similarity in pgvector reflects real keyword overlap.
 def _hash_embed_text(text: str, dim: int) -> list[float]:
     vec = [0.0] * dim
-    tokens = re.findall(r"[a-z0-9]+", text.lower())
+    raw_tokens = re.findall(r"[a-z0-9]+", text.lower())
+    tokens = [t for t in raw_tokens if t not in _STOPWORDS] or raw_tokens
     if not tokens:
         vec[0] = 1.0
         return vec
@@ -73,6 +83,74 @@ def _hash_embed_text(text: str, dim: int) -> list[float]:
 
     norm = math.sqrt(sum(v * v for v in vec)) or 1.0
     return [v / norm for v in vec]
+
+
+# Build deterministic tool plans from user instructions for offline agent tests.
+def _stub_agent_plan(prompt_text: str) -> dict:
+    lower = prompt_text.lower()
+    proj_match = re.search(r"PROJECT_ID=([0-9a-fA-F-]+)", prompt_text)
+    task_match = re.search(r"TASK_ID=([0-9a-fA-F-]+)", prompt_text)
+    project_id = proj_match.group(1) if proj_match else None
+    task_id = task_match.group(1) if task_match else None
+
+    steps: list[dict] = []
+
+    if ("create" in lower or "brief" in lower or "tasks" in lower) and project_id:
+        count = 3 if "3 tasks" in lower else (2 if "2 tasks" in lower else 1)
+        for idx in range(1, count + 1):
+            steps.append(
+                {
+                    "tool_name": "create_task",
+                    "arguments": {
+                        "project_id": project_id,
+                        "title": f"Brief Deliverable {idx}",
+                        "priority": "medium",
+                        "visibility": "client_visible",
+                    },
+                }
+            )
+
+    if ("status" in lower or "mark" in lower or "done" in lower) and task_id:
+        steps.append(
+            {
+                "tool_name": "update_task",
+                "arguments": {"task_id": task_id, "status": "done"},
+            }
+        )
+
+    if "log" in lower and task_id:
+        mins_match = re.search(r"(\d+)\s*m", lower)
+        mins = int(mins_match.group(1)) if mins_match else 30
+        steps.append(
+            {
+                "tool_name": "log_time",
+                "arguments": {
+                    "task_id": task_id,
+                    "duration_minutes": mins,
+                    "note": "Agent-planned work",
+                },
+            }
+        )
+
+    if "comment" in lower and task_id:
+        steps.append(
+            {
+                "tool_name": "add_comment",
+                "arguments": {
+                    "task_id": task_id,
+                    "body": "Follow-up note from assistant.",
+                    "visibility": "client_visible",
+                },
+            }
+        )
+
+    if not steps:
+        if "search" in lower:
+            steps.append({"tool_name": "search_tasks", "arguments": {"project_id": project_id}})
+        else:
+            steps.append({"tool_name": "get_project_summary", "arguments": {"project_id": project_id}})
+
+    return {"steps": steps}
 
 
 class StubLLMProvider(LLMProvider):
@@ -97,30 +175,33 @@ class StubLLMProvider(LLMProvider):
                 last_user = str(msg.get("content", ""))
                 break
 
-        # Parse retrieved sources from the <retrieved_data> block if present.
-        sources = re.findall(
-            r"\[SOURCE:\s*(task|comment|file):([0-9a-fA-F-]+)\]\s*(.+)",
-            last_user,
-        )
-        if not sources:
-            answer = {
-                "answer": "I don't have enough information in the projects you have access to.",
-                "citations": [],
-                "abstained": True,
-            }
+        if system_prompt.startswith("AGENT_PLANNER"):
+            content = json.dumps(_stub_agent_plan(last_user))
         else:
-            top_snippets = [snippet.strip() for _, _, snippet in sources[:2]]
-            citations = [
-                {"source_type": s_type, "source_id": s_id, "snippet": snip[:160]}
-                for s_type, s_id, snip in sources[:3]
-            ]
-            answer = {
-                "answer": "Based on your accessible project records: " + " | ".join(top_snippets),
-                "citations": citations,
-                "abstained": False,
-            }
+            # Parse retrieved sources from the <retrieved_data> block if present.
+            sources = re.findall(
+                r"\[SOURCE:\s*(task|comment|file):([0-9a-fA-F-]+)\]\s*(.+)",
+                last_user,
+            )
+            if not sources:
+                answer = {
+                    "answer": "I don't have enough information in the projects you have access to.",
+                    "citations": [],
+                    "abstained": True,
+                }
+            else:
+                top_snippets = [snippet.strip() for _, _, snippet in sources[:2]]
+                citations = [
+                    {"source_type": s_type, "source_id": s_id, "snippet": snip[:160]}
+                    for s_type, s_id, snip in sources[:3]
+                ]
+                answer = {
+                    "answer": "Based on your accessible project records: " + " | ".join(top_snippets),
+                    "citations": citations,
+                    "abstained": False,
+                }
+            content = json.dumps(answer)
 
-        content = json.dumps(answer)
         prompt_tokens = max(1, (len(system_prompt) + len(last_user)) // 4)
         completion_tokens = max(1, len(content) // 4)
         return LLMResult(

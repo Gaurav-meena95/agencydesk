@@ -2,6 +2,8 @@ from app.models.ai import (
     AIChatMessage,
     AIChatSession,
     AIUsageLog,
+    AgentRun,
+    AgentRunStatus,
     ChunkSourceType,
     DocumentChunk,
 )
@@ -32,6 +34,8 @@ __all__ = [
     "AIChatMessage",
     "AIChatSession",
     "AIUsageLog",
+    "AgentRun",
+    "AgentRunStatus",
     "Agency",
     "Base",
     "ChunkSourceType",

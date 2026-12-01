@@ -6,13 +6,16 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, engine
+from app.core.rate_limit import reset_rate_limiter
 from app.main import app
 
 
 # Truncate all application tables before each test for clean, isolated real-DB runs.
 @pytest.fixture(autouse=True)
 def clean_db() -> Generator[None, None, None]:
+    reset_rate_limiter()
     tables = [
+        "agent_runs",
         "ai_usage_logs",
         "ai_chat_messages",
         "ai_chat_sessions",
