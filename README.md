@@ -70,3 +70,8 @@ source .venv/bin/activate
 python -m app.seed
 python -m app.evals.run_evals
 ```
+
+## LLM Provider Configuration
+
+- **Offline / Default (`LLM_PROVIDER=stub`):** Zero API keys required; all `pytest` tests and `run_evals` run deterministically offline.
+- **Live LLM (`LLM_PROVIDER=groq` or `openai`):** Set `LLM_PROVIDER=groq`, `LLM_API_KEY=...`, and `LLM_MODEL=openai/gpt-oss-120b` (or your enabled model) in `.env` to use a live LLM in the UI.
