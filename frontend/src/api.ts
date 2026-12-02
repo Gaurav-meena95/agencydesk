@@ -109,6 +109,16 @@ export interface AgentRunItem {
   };
 }
 
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -133,7 +143,7 @@ async function request<T>(
     } catch {
       // Ignore non-JSON error responses.
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status);
   }
   if (res.status === 204) {
     return undefined as T;

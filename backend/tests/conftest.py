@@ -5,14 +5,16 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import SessionLocal, engine
 from app.core.rate_limit import reset_rate_limiter
 from app.main import app
 
 
-# Truncate all application tables before each test for clean, isolated real-DB runs.
+# Truncate all application tables and force offline stub LLM before each test.
 @pytest.fixture(autouse=True)
-def clean_db() -> Generator[None, None, None]:
+def clean_db(monkeypatch) -> Generator[None, None, None]:
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "stub")
     reset_rate_limiter()
     tables = [
         "agent_runs",

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  ApiError,
   api,
   type DashboardProjectItem,
   type MembershipRole,
@@ -20,6 +21,44 @@ interface SessionState {
   agencyId: string;
 }
 
+const SESSION_STORAGE_KEY = "agencydesk_session";
+const VALID_ROLES: readonly MembershipRole[] = ["agency_admin", "agency_member", "client_user"];
+
+function loadStoredSession(): SessionState | null {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "token" in parsed &&
+      "role" in parsed &&
+      "email" in parsed &&
+      "agencyId" in parsed &&
+      typeof parsed.token === "string" &&
+      parsed.token.length > 0 &&
+      typeof parsed.email === "string" &&
+      parsed.email.length > 0 &&
+      typeof parsed.agencyId === "string" &&
+      parsed.agencyId.length > 0 &&
+      typeof parsed.role === "string" &&
+      VALID_ROLES.includes(parsed.role as MembershipRole)
+    ) {
+      return {
+        token: parsed.token,
+        role: parsed.role as MembershipRole,
+        email: parsed.email,
+        agencyId: parsed.agencyId,
+      };
+    }
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+  }
+  return null;
+}
+
 const COLUMNS: { key: TaskStatus; label: string }[] = [
   { key: "todo", label: "To Do" },
   { key: "in_progress", label: "In Progress" },
@@ -28,7 +67,7 @@ const COLUMNS: { key: TaskStatus; label: string }[] = [
 ];
 
 export default function App() {
-  const [session, setSession] = useState<SessionState | null>(null);
+  const [session, setSession] = useState<SessionState | null>(loadStoredSession);
   const [dashboard, setDashboard] = useState<DashboardProjectItem[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
@@ -66,9 +105,26 @@ export default function App() {
         setActiveTask(updated);
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setSession(null);
+        setActiveTask(null);
+        return;
+      }
       setError(err instanceof Error ? err.message : "Failed to load workspace");
     }
   }
+
+  useEffect(() => {
+    try {
+      if (session) {
+        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+      } else {
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors (e.g. private browsing quota restrictions).
+    }
+  }, [session]);
 
   useEffect(() => {
     if (session) {

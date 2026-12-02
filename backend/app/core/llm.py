@@ -20,6 +20,8 @@ COST_PER_1K_TOKENS = {
     "text-embedding-3-small": 0.00002,
     "gpt-4o-mini": 0.00015,
     "gemini-2.0-flash": 0.0001,
+    "llama-3.3-70b-versatile": 0.00059,
+    "llama-3.1-8b-instant": 0.00005,
 }
 
 
@@ -269,6 +271,56 @@ class OpenAILLMProvider(LLMProvider):
         )
 
 
+class GroqLLMProvider(LLMProvider):
+    # Groq OpenAI-compatible chat provider; uses local 1536-dim embeddings so pgvector schema stays unified.
+    def __init__(self) -> None:
+        if not settings.LLM_API_KEY:
+            raise RuntimeError("LLM_API_KEY must be set when LLM_PROVIDER=groq")
+        self.headers = {
+            "Authorization": f"Bearer {settings.LLM_API_KEY}",
+            "Content-Type": "application/json",
+        }
+        self.model = settings.LLM_MODEL or "llama-3.3-70b-versatile"
+
+    def embed(self, texts: list[str]) -> EmbedResult:
+        vectors = [_hash_embed_text(t, settings.EMBEDDING_DIM) for t in texts]
+        tokens = sum(max(1, len(t.split())) for t in texts)
+        return EmbedResult(vectors=vectors, prompt_tokens=tokens, model="local-hash-1536")
+
+    def complete(
+        self,
+        system_prompt: str,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+    ) -> LLMResult:
+        payload: dict = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system_prompt}, *messages],
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"},
+        }
+        resp = httpx.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers=self.headers,
+            json=payload,
+            timeout=45.0,
+        )
+        if resp.is_error:
+            raise RuntimeError(
+                f"Groq API error {resp.status_code} (model={self.model}): {resp.text}"
+            )
+        data = resp.json()
+        msg = data["choices"][0]["message"]
+        usage = data.get("usage", {})
+        return LLMResult(
+            content=msg.get("content") or "",
+            model=self.model,
+            prompt_tokens=usage.get("prompt_tokens", 0),
+            completion_tokens=usage.get("completion_tokens", 0),
+            tool_calls=msg.get("tool_calls") or [],
+        )
+
+
 # Select the configured LLM provider via environment variable.
 def get_llm_provider() -> LLMProvider:
     provider_name = settings.LLM_PROVIDER.strip().lower()
@@ -276,6 +328,8 @@ def get_llm_provider() -> LLMProvider:
         return StubLLMProvider()
     if provider_name == "openai":
         return OpenAILLMProvider()
+    if provider_name == "groq":
+        return GroqLLMProvider()
     raise ValueError(f"Unsupported LLM_PROVIDER: {settings.LLM_PROVIDER}")
 
 

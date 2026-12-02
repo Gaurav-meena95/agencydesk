@@ -4,6 +4,7 @@ import uuid
 
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.rate_limit import reset_rate_limiter
 from app.main import app
@@ -32,6 +33,8 @@ def _login(
 
 
 def run_evals() -> dict:
+    # Keep evals deterministic and offline regardless of .env LLM_PROVIDER.
+    settings.LLM_PROVIDER = "stub"
     reset_rate_limiter()
     items = json.loads(EVAL_SET_PATH.read_text(encoding="utf-8"))
 

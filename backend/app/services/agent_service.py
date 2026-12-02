@@ -16,7 +16,11 @@ MAX_AGENT_TOKENS = 8000
 
 AGENT_PLANNER_PROMPT = (
     "AGENT_PLANNER: Convert the user's instruction into an ordered JSON plan of tool calls. "
-    "Available tools: search_tasks, get_project_summary, create_task, update_task, log_time, add_comment. "
+    "Tools & args: search_tasks(project_id?, q?, status?), get_project_summary(project_id?), "
+    "create_task(project_id, title, priority='medium', visibility='internal'|'client_visible'), "
+    "update_task(task_id, status='todo'|'in_progress'|'in_review'|'done'), "
+    "log_time(task_id, duration_minutes, note?), add_comment(task_id, body). "
+    "Use exact UUIDs from PROJECT_ID= or TASK_ID= if provided. "
     'Respond strictly as JSON: {"steps": [{"tool_name": "...", "arguments": {...}}]}.'
 )
 
